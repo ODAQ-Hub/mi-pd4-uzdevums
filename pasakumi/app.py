@@ -125,6 +125,28 @@ def register(event_id):
     return jsonify(message=f"Tu esi veiksmīgi pieteicies pasākumam “{event['title']}”!"), 201
 
 
+@app.route("/api/events/<int:event_id>/cancel", methods=["POST"])
+def cancel(event_id):
+    """Atceļ pieteikumu pēc e-pasta adreses."""
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email", "")).strip().lower()
+
+    if not email:
+        return jsonify(error="Lūdzu, ievadi e-pasta adresi."), 400
+
+    db = get_db()
+    cursor = db.execute(
+        "DELETE FROM registrations WHERE event_id = ? AND email = ?",
+        (event_id, email),
+    )
+    db.commit()
+
+    if cursor.rowcount == 0:
+        return jsonify(error="Pieteikums ar šo e-pastu netika atrasts."), 404
+
+    return jsonify(message="Tavs pieteikums ir atcelts."), 200
+
+
 @app.route("/")
 def index():
     return app.send_static_file("index.html")

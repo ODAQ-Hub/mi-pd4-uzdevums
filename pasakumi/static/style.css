@@ -42,3 +42,48 @@ main { max-width: 700px; margin: 1rem auto; padding: 0 1rem; }
 .notice { padding: 0.6rem; border-radius: 6px; margin: 0.75rem 0 0; }
 .notice.ok { background: #e3f4e8; color: #1b5e30; }
 .notice.error { background: #fbe4e2; color: #8c1d18; }
+
+/* Pieteicies / atcelšana */
+.registered { margin-top: 0.75rem; padding: 0.75rem; background: #eef3fb; border-radius: 6px; }
+.registered p { margin: 0 0 0.5rem; word-break: break-word; }
+.cancel-btn {
+  padding: 0.6rem 1rem;
+  border: 1px solid #b3261e;
+  border-radius: 6px;
+  background: #fff;
+  color: #b3261e;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.cancel-btn:disabled { opacity: 0.6; cursor: wait; }
+.cancel-details { margin-top: 0.75rem; font-size: 0.9rem; color: #555; }
+.cancel-details summary { cursor: pointer; }
+.cancel-form { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.cancel-form input {
+  flex: 1 1 200px;
+  padding: 0.6rem;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  font-size: 1rem;
+}
+.cancel-form button {
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-radius: 6px;
+  background: #b3261e;
+  color: #fff;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+/* Poga "Turpināt" */
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.continue-btn {
+  padding: 0.6rem 1.2rem;
+  border: 0;
+  border-radius: 6px;
+  background: #2d4a7a;
+  color: #fff;
+  font-size: 1rem;
+  cursor: pointer;
+}
