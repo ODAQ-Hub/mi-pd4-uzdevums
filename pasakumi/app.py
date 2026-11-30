@@ -1,5 +1,5 @@
 import sqlite3
-from flask import Flask, jsonify, g
+from flask import Flask, jsonify, g, request
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 DATABASE = "pasakumi.db"
@@ -75,6 +75,54 @@ def list_events():
         event["free"] = event["capacity"] - event["taken"]
         events.append(event)
     return jsonify(events)
+
+
+@app.route("/api/events/<int:event_id>/register", methods=["POST"])
+def register(event_id):
+    """Piesaka cilvēku pasākumam (vārds + e-pasts)."""
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()
+    email = str(data.get("email", "")).strip().lower()
+
+    # 1) Pārbaudām ievadītos datus
+    if not name or len(name) > 100:
+        return jsonify(error="Lūdzu, ievadi savu vārdu (līdz 100 rakstzīmēm)."), 400
+    if "@" not in email or "." not in email or len(email) > 150:
+        return jsonify(error="Lūdzu, ievadi derīgu e-pasta adresi."), 400
+
+    db = get_db()
+
+    # 2) Vai pasākums eksistē?
+    event = db.execute("SELECT id, title FROM events WHERE id = ?", (event_id,)).fetchone()
+    if event is None:
+        return jsonify(error="Šāds pasākums netika atrasts."), 404
+
+    # 3) Vai šis e-pasts jau ir pieteicies?
+    already = db.execute(
+        "SELECT 1 FROM registrations WHERE event_id = ? AND email = ?",
+        (event_id, email),
+    ).fetchone()
+    if already:
+        return jsonify(error="Šis e-pasts jau ir pieteicies uz šo pasākumu."), 409
+
+    # 4) Pieteikums tiek pievienots tikai tad, ja vēl ir brīvas vietas.
+    #    Tas notiek vienā SQL darbībā, lai divi cilvēki vienlaikus
+    #    nevarētu aizņemt pēdējo vietu.
+    cursor = db.execute(
+        """
+        INSERT INTO registrations (event_id, name, email)
+        SELECT ?, ?, ?
+        WHERE (SELECT COUNT(*) FROM registrations WHERE event_id = ?)
+              < (SELECT capacity FROM events WHERE id = ?)
+        """,
+        (event_id, name, email, event_id, event_id),
+    )
+    db.commit()
+
+    if cursor.rowcount == 0:
+        return jsonify(error="Diemžēl vietu vairs nav."), 409
+
+    return jsonify(message=f"Tu esi veiksmīgi pieteicies pasākumam “{event['title']}”!"), 201
 
 
 @app.route("/")

@@ -18,3 +18,27 @@ main { max-width: 700px; margin: 1rem auto; padding: 0 1rem; }
 .meta { color: #555; font-size: 0.9rem; margin: 0.2rem 0; }
 .free { font-weight: bold; color: #1b7a3d; }
 .full { font-weight: bold; color: #b3261e; }
+
+/* Pieteikšanās forma */
+.signup { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.signup input {
+  flex: 1 1 150px;
+  padding: 0.6rem;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  font-size: 1rem;
+}
+.signup button {
+  flex: 1 1 100%;
+  padding: 0.7rem;
+  border: 0;
+  border-radius: 6px;
+  background: #2d4a7a;
+  color: #fff;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.signup button:disabled { opacity: 0.6; cursor: wait; }
+.notice { padding: 0.6rem; border-radius: 6px; margin: 0.75rem 0 0; }
+.notice.ok { background: #e3f4e8; color: #1b5e30; }
+.notice.error { background: #fbe4e2; color: #8c1d18; }
