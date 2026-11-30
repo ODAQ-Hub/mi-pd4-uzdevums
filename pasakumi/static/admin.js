@@ -7,6 +7,7 @@ function escapeHtml(text) {
 
 let events = [];       // pasākumu saraksts (lai varētu atrast pasākumu pēc id)
 let editingId = null;  // kuru pasākumu pašlaik labo (null = veido jaunu)
+const openParticipants = new Set(); // pasākumi, kuriem ir atvērts dalībnieku saraksts
 
 const $ = (id) => document.getElementById(id);
 
@@ -41,12 +42,24 @@ async function showPanel() {
   await loadEvents();
 }
 
-// ---------- Pasākumu saraksts ----------
-async function loadEvents() {
-  const response = await fetch("/api/events");
-  events = await response.json();
-  const container = $("admin-events");
+// ---------- Attēlošana ----------
+function renderStats(s) {
+  const popular = s.popular
+    ? `${escapeHtml(s.popular.title)} (${s.popular.taken})`
+    : "—";
+  $("stats").innerHTML = `
+    <div class="stat"><span class="stat-value">${s.events}</span><span class="stat-label">Pasākumi</span></div>
+    <div class="stat"><span class="stat-value">${s.registrations}</span><span class="stat-label">Pieteikumi</span></div>
+    <div class="stat"><span class="stat-value">${s.unique_people}</span><span class="stat-label">Dažādi e-pasti</span></div>
+    <div class="stat"><span class="stat-value">${s.free}</span><span class="stat-label">Brīvās vietas</span></div>
+    <div class="stat"><span class="stat-value">${s.fill_percent}%</span><span class="stat-label">Aizpildījums</span></div>
+    <div class="stat"><span class="stat-value">${s.full_events}</span><span class="stat-label">Pilni pasākumi</span></div>
+    <div class="stat stat-wide"><span class="stat-value stat-small">${popular}</span><span class="stat-label">Populārākais pasākums</span></div>
+  `;
+}
 
+function renderEvents() {
+  const container = $("admin-events");
   if (events.length === 0) {
     container.textContent = "Pasākumu vēl nav.";
     return;
@@ -57,12 +70,109 @@ async function loadEvents() {
       <p class="meta">📅 ${escapeHtml(e.event_date)} &nbsp; 📍 ${escapeHtml(e.location)}</p>
       <p class="meta">Pieteikušies: <strong>${e.taken}</strong> no ${e.capacity}</p>
       <div class="actions">
+        <button type="button" class="participants-btn secondary-btn" data-id="${e.id}">
+          ${openParticipants.has(e.id) ? "Paslēpt dalībniekus" : "Dalībnieki (" + e.taken + ")"}
+        </button>
         <button type="button" class="edit-btn secondary-btn" data-id="${e.id}">Labot</button>
         <button type="button" class="delete-btn cancel-btn" data-id="${e.id}">Dzēst</button>
       </div>
+      <div class="participants" id="participants-${e.id}" ${openParticipants.has(e.id) ? "" : "hidden"}></div>
     </article>
   `).join("");
 }
+
+// Datubāzē laiks glabājas UTC; šeit to parāda tavā vietējā laikā.
+function formatTime(utcText) {
+  const date = new Date(utcText.replace(" ", "T") + "Z");
+  return isNaN(date) ? utcText : date.toLocaleString("lv-LV", { dateStyle: "short", timeStyle: "short" });
+}
+
+function renderParticipants(eventId, result) {
+  const box = $("participants-" + eventId);
+  if (!box) return;
+  if (!result.ok) {
+    box.textContent = result.data.error || "Neizdevās ielādēt dalībniekus.";
+    return;
+  }
+  if (result.data.length === 0) {
+    box.textContent = "Neviens vēl nav pieteicies.";
+    return;
+  }
+  box.innerHTML = result.data.map(r => `
+    <div class="participant">
+      <div class="participant-info">
+        <strong>${escapeHtml(r.name)}</strong><br>
+        <span class="meta">${escapeHtml(r.email)} · ${escapeHtml(formatTime(r.created_at))}</span>
+      </div>
+      <button type="button" class="reg-delete-btn cancel-btn" data-regid="${r.id}"
+              data-label="${escapeHtml(r.name)}">Dzēst</button>
+    </div>
+  `).join("");
+}
+
+// ---------- Datu ielāde un automātiska atjaunošana ----------
+let lastSnapshot = "";   // pēdējie rādītie dati (lai nesamainītu ekrānu bez vajadzības)
+let refreshing = false;  // lai divi atjauninājumi nenotiktu vienlaikus
+
+// Ielādē visu vajadzīgo no servera. Ekrānu pārzīmē tikai tad, ja dati ir mainījušies
+// (vai ja force = true, piemēram, pēc pašu veiktas darbības).
+async function refresh(force = false) {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const eventsResponse = await fetch("/api/events");
+    const newEvents = await eventsResponse.json();
+
+    const statsResult = await api("GET", "/api/admin/stats");
+    if (handleUnauthorized(statsResult)) return;
+
+    // Atvērto dalībnieku sarakstu dati
+    const participants = {};
+    for (const id of [...openParticipants]) {
+      if (!newEvents.some(e => e.id === id)) {
+        openParticipants.delete(id); // pasākums vairs neeksistē
+        continue;
+      }
+      const result = await api("GET", `/api/admin/events/${id}/registrations`);
+      if (handleUnauthorized(result)) return;
+      participants[id] = result;
+    }
+
+    const snapshot = JSON.stringify([newEvents, statsResult.data, participants, [...openParticipants]]);
+    if (!force && snapshot === lastSnapshot) return; // nekas nav mainījies
+    lastSnapshot = snapshot;
+
+    events = newEvents;
+    renderEvents();
+    renderStats(statsResult.data);
+    for (const id of Object.keys(participants)) {
+      renderParticipants(Number(id), participants[id]);
+    }
+  } finally {
+    refreshing = false;
+  }
+}
+
+// Pēc pašu veiktām darbībām vienmēr pārzīmējam ekrānu
+async function loadEvents() {
+  await refresh(true);
+}
+
+// Ik pēc 3 sekundēm pārbauda, vai serverī nav jaunu datu
+const REFRESH_INTERVAL_MS = 3000;
+setInterval(async () => {
+  if (document.hidden || $("panel").hidden) return; // nav vajadzības, ja lapa nav redzama
+  try {
+    await refresh(false);
+  } catch (err) { /* serveris īslaicīgi nav pieejams, mēģināsim nākamreiz */ }
+}, REFRESH_INTERVAL_MS);
+
+// Kad atgriežas uz šo cilni, atjauno uzreiz
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !$("panel").hidden) {
+    refresh(false).catch(() => {});
+  }
+});
 
 // ---------- Forma ----------
 function resetForm() {
@@ -142,6 +252,28 @@ $("cancel-edit-btn").addEventListener("click", () => {
 });
 
 $("admin-events").addEventListener("click", async (event) => {
+  const participantsBtn = event.target.closest(".participants-btn");
+  if (participantsBtn) {
+    const id = Number(participantsBtn.dataset.id);
+    if (openParticipants.has(id)) {
+      openParticipants.delete(id);
+    } else {
+      openParticipants.add(id);
+    }
+    await loadEvents();
+    return;
+  }
+
+  const regDeleteBtn = event.target.closest(".reg-delete-btn");
+  if (regDeleteBtn) {
+    const name = regDeleteBtn.dataset.label;
+    if (!confirm(`Vai dzēst dalībnieka “${name}” pieteikumu?`)) return;
+    const result = await api("DELETE", `/api/admin/registrations/${regDeleteBtn.dataset.regid}`);
+    if (handleUnauthorized(result)) return;
+    await loadEvents();
+    return;
+  }
+
   const editBtn = event.target.closest(".edit-btn");
   if (editBtn) {
     startEdit(Number(editBtn.dataset.id));

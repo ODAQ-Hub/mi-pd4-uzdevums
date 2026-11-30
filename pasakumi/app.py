@@ -278,6 +278,73 @@ def admin_delete_event(event_id):
     return jsonify(message="Pasākums izdzēsts.")
 
 
+@app.route("/api/admin/events/<int:event_id>/registrations")
+@admin_required
+def admin_list_registrations(event_id):
+    """Pasākuma dalībnieku saraksts."""
+    db = get_db()
+    if db.execute("SELECT 1 FROM events WHERE id = ?", (event_id,)).fetchone() is None:
+        return jsonify(error="Pasākums netika atrasts."), 404
+    rows = db.execute(
+        "SELECT id, name, email, created_at FROM registrations "
+        "WHERE event_id = ? ORDER BY created_at, id",
+        (event_id,),
+    ).fetchall()
+    return jsonify([dict(row) for row in rows])
+
+
+@app.route("/api/admin/registrations/<int:registration_id>", methods=["DELETE"])
+@admin_required
+def admin_delete_registration(registration_id):
+    """Izdzēš vienu pieteikumu."""
+    db = get_db()
+    cursor = db.execute("DELETE FROM registrations WHERE id = ?", (registration_id,))
+    db.commit()
+    if cursor.rowcount == 0:
+        return jsonify(error="Pieteikums netika atrasts."), 404
+    return jsonify(message="Pieteikums izdzēsts.")
+
+
+@app.route("/api/admin/stats")
+@admin_required
+def admin_stats():
+    """Kopējā statistika."""
+    db = get_db()
+    events_count = db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+    capacity = db.execute("SELECT COALESCE(SUM(capacity), 0) FROM events").fetchone()[0]
+    registrations = db.execute("SELECT COUNT(*) FROM registrations").fetchone()[0]
+    unique_people = db.execute("SELECT COUNT(DISTINCT email) FROM registrations").fetchone()[0]
+
+    full_events = db.execute("""
+        SELECT COUNT(*) FROM (
+            SELECT e.id FROM events e
+            LEFT JOIN registrations r ON r.event_id = e.id
+            GROUP BY e.id
+            HAVING COUNT(r.id) >= e.capacity
+        )
+    """).fetchone()[0]
+
+    popular = db.execute("""
+        SELECT e.title, COUNT(r.id) AS taken
+        FROM events e
+        LEFT JOIN registrations r ON r.event_id = e.id
+        GROUP BY e.id
+        ORDER BY taken DESC, e.event_date
+        LIMIT 1
+    """).fetchone()
+
+    return jsonify(
+        events=events_count,
+        registrations=registrations,
+        unique_people=unique_people,
+        free=max(capacity - registrations, 0),
+        fill_percent=round(registrations / capacity * 100) if capacity else 0,
+        full_events=full_events,
+        popular=({"title": popular["title"], "taken": popular["taken"]}
+                 if popular and popular["taken"] > 0 else None),
+    )
+
+
 @app.route("/admin")
 def admin_page():
     return app.send_static_file("admin.html")
