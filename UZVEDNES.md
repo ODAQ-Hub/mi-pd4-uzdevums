@@ -23,8 +23,7 @@ Kvadrātiekavās `[...]` ieraksti savu saturu.
 ## 1. No idejas līdz specifikācijai
 
 ```text
-Man ir ideja tīmekļa lietotnei: [ideja vienā teikumā].
-Pirms raksti kodu, uzdod man 5–8 precizējošus jautājumus par lietotājiem,
+Esmu iesācējs. Man ir ideja tīmekļa lietotnei: Izveidot tīmekļa lietotni kurā lietotāji var pieteikties uz manis piedāvātajiem pasākumiem . Pirms raksti kodu, uzdod man 5–8 precizējošus jautājumus par lietotājiem,
 funkcijām un ierobežojumiem. Jautā pa vienam blokam.
 ```
 

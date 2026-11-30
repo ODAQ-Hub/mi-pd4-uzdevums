@@ -1,0 +1,15 @@
+warning: in the working copy of 'UZVEDNES.md', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/UZVEDNES.md b/UZVEDNES.md[m
+[1mindex 2e500b3..76225a7 100644[m
+[1m--- a/UZVEDNES.md[m
+[1m+++ b/UZVEDNES.md[m
+[36m@@ -23,8 +23,7 @@[m [mKvadrātiekavās `[...]` ieraksti savu saturu.[m
+ ## 1. No idejas līdz specifikācijai[m
+ [m
+ ```text[m
+[31m-Man ir ideja tīmekļa lietotnei: [ideja vienā teikumā].[m
+[31m-Pirms raksti kodu, uzdod man 5–8 precizējošus jautājumus par lietotājiem,[m
+[32m+[m[32mEsmu iesācējs. Man ir ideja tīmekļa lietotnei: Izveidot tīmekļa lietotni kurā lietotāji var pieteikties uz manis piedāvātajiem pasākumiem . Pirms raksti kodu, uzdod man 5–8 precizējošus jautājumus par lietotājiem,[m
+ funkcijām un ierobežojumiem. Jautā pa vienam blokam.[m
+ ```[m
+ [m
