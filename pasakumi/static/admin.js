@@ -18,7 +18,13 @@ async function api(method, url, body) {
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
   }
-  const response = await fetch(url, options);
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch (err) {
+    // Serveris nav sasniedzams (izslēgts vai nav tīkla)
+    return { ok: false, status: 0, data: { error: "Nav savienojuma ar serveri. Mēģini vēlreiz." } };
+  }
   let data = {};
   try { data = await response.json(); } catch (err) { /* nav JSON */ }
   return { ok: response.ok, status: response.status, data };
@@ -120,8 +126,9 @@ async function refresh(force = false) {
   if (refreshing) return;
   refreshing = true;
   try {
-    const eventsResponse = await fetch("/api/events");
-    const newEvents = await eventsResponse.json();
+    const eventsResult = await api("GET", "/api/events");
+    if (!eventsResult.ok) return; // serveris īslaicīgi nav pieejams
+    const newEvents = eventsResult.data;
 
     const statsResult = await api("GET", "/api/admin/stats");
     if (handleUnauthorized(statsResult)) return;

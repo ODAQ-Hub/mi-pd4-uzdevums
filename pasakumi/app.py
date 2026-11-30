@@ -1,4 +1,5 @@
 import os
+import re
 import hmac
 import time
 import sqlite3
@@ -10,12 +11,16 @@ app = Flask(__name__, static_folder="static", static_url_path="")
 DATABASE = "pasakumi.db"
 
 # Administratora parole. NOMAINI uz savu paroli, pirms rādi lietotni citiem!
-ADMIN_PASSWORD = "321eloraP"
+ADMIN_PASSWORD = "mainiParoli123"
 
 # Slepenā atslēga, ar kuru Flask paraksta "sesijas" sīkdatni (atceras, ka esi ielogojies).
 # Katrā servera palaišanā tā ir jauna, tāpēc pēc pārstartēšanas jāielogojas no jauna.
 app.secret_key = os.urandom(24)
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024  # pieprasījums nedrīkst būt lielāks par 16 KB
+
+# Vienkārša e-pasta pārbaude: kaut kas @ kaut kas . kaut kas (bez atstarpēm)
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 # ---------- Datubāze ----------
@@ -71,6 +76,12 @@ def init_db():
     db.close()
 
 
+def get_json_dict():
+    """Droši nolasa JSON no pieprasījuma. Ja tas nav derīgs vārdnīcas veida JSON, atgriež {}."""
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
 # ---------- API ----------
 @app.route("/api/events")
 def list_events():
@@ -94,14 +105,14 @@ def list_events():
 @app.route("/api/events/<int:event_id>/register", methods=["POST"])
 def register(event_id):
     """Piesaka cilvēku pasākumam (vārds + e-pasts)."""
-    data = request.get_json(silent=True) or {}
+    data = get_json_dict()
     name = str(data.get("name", "")).strip()
     email = str(data.get("email", "")).strip().lower()
 
     # 1) Pārbaudām ievadītos datus
     if not name or len(name) > 100:
         return jsonify(error="Lūdzu, ievadi savu vārdu (līdz 100 rakstzīmēm)."), 400
-    if "@" not in email or "." not in email or len(email) > 150:
+    if not EMAIL_RE.match(email) or len(email) > 150:
         return jsonify(error="Lūdzu, ievadi derīgu e-pasta adresi."), 400
 
     db = get_db()
@@ -122,16 +133,20 @@ def register(event_id):
     # 4) Pieteikums tiek pievienots tikai tad, ja vēl ir brīvas vietas.
     #    Tas notiek vienā SQL darbībā, lai divi cilvēki vienlaikus
     #    nevarētu aizņemt pēdējo vietu.
-    cursor = db.execute(
-        """
-        INSERT INTO registrations (event_id, name, email)
-        SELECT ?, ?, ?
-        WHERE (SELECT COUNT(*) FROM registrations WHERE event_id = ?)
-              < (SELECT capacity FROM events WHERE id = ?)
-        """,
-        (event_id, name, email, event_id, event_id),
-    )
-    db.commit()
+    try:
+        cursor = db.execute(
+            """
+            INSERT INTO registrations (event_id, name, email)
+            SELECT ?, ?, ?
+            WHERE (SELECT COUNT(*) FROM registrations WHERE event_id = ?)
+                  < (SELECT capacity FROM events WHERE id = ?)
+            """,
+            (event_id, name, email, event_id, event_id),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        # Divi vienādi pieteikumi vienlaikus: otrais tiek noraidīts
+        return jsonify(error="Šis e-pasts jau ir pieteicies uz šo pasākumu."), 409
 
     if cursor.rowcount == 0:
         return jsonify(error="Diemžēl vietu vairs nav."), 409
@@ -142,7 +157,7 @@ def register(event_id):
 @app.route("/api/events/<int:event_id>/cancel", methods=["POST"])
 def cancel(event_id):
     """Atceļ pieteikumu pēc e-pasta adreses."""
-    data = request.get_json(silent=True) or {}
+    data = get_json_dict()
     email = str(data.get("email", "")).strip().lower()
 
     if not email:
@@ -202,7 +217,7 @@ def validate_event(data):
 
 @app.route("/api/admin/login", methods=["POST"])
 def admin_login():
-    data = request.get_json(silent=True) or {}
+    data = get_json_dict()
     password = str(data.get("password", ""))
     # compare_digest salīdzina drošā veidā (bez laika noplūdes)
     if hmac.compare_digest(password.encode(), ADMIN_PASSWORD.encode()):
@@ -226,7 +241,7 @@ def admin_status():
 @app.route("/api/admin/events", methods=["POST"])
 @admin_required
 def admin_create_event():
-    event, error = validate_event(request.get_json(silent=True) or {})
+    event, error = validate_event(get_json_dict())
     if error:
         return jsonify(error=error), 400
     db = get_db()
@@ -243,7 +258,7 @@ def admin_create_event():
 @app.route("/api/admin/events/<int:event_id>", methods=["PUT"])
 @admin_required
 def admin_update_event(event_id):
-    event, error = validate_event(request.get_json(silent=True) or {})
+    event, error = validate_event(get_json_dict())
     if error:
         return jsonify(error=error), 400
     db = get_db()
@@ -343,6 +358,34 @@ def admin_stats():
         popular=({"title": popular["title"], "taken": popular["taken"]}
                  if popular and popular["taken"] > 0 else None),
     )
+
+
+@app.errorhandler(404)
+@app.errorhandler(405)
+@app.errorhandler(413)
+def client_error(error):
+    """Saprotamas kļūdu ziņas (API atbildes vienmēr JSON formātā)."""
+    messages = {
+        404: "Pieprasītais resurss netika atrasts.",
+        405: "Šī darbība šeit nav atļauta.",
+        413: "Nosūtītie dati ir pārāk lieli.",
+    }
+    message = messages.get(error.code, "Kļūda pieprasījumā.")
+    if request.path.startswith("/api/"):
+        return jsonify(error=message), error.code
+    return message, error.code
+
+
+@app.errorhandler(500)
+def server_error(error):
+    if request.path.startswith("/api/"):
+        return jsonify(error="Servera kļūda. Mēģini vēlreiz vēlāk."), 500
+    return "Servera kļūda.", 500
+
+
+@app.route("/privatums")
+def privacy_page():
+    return app.send_static_file("privacy.html")
 
 
 @app.route("/admin")

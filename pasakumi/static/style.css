@@ -145,3 +145,28 @@ footer a, main > p > a { color: #2d4a7a; }
 }
 .participant-info { word-break: break-word; }
 .participant .cancel-btn { padding: 0.4rem 0.8rem; font-size: 0.9rem; }
+
+/* ---------- Privātuma piezīme ---------- */
+.privacy-note { font-size: 0.8rem; color: #666; margin: 0.5rem 0 0; }
+.privacy-note a, .privacy a { color: #2d4a7a; }
+.privacy h2 { font-size: 1.1rem; margin: 1rem 0 0.25rem; }
+.privacy h2:first-child { margin-top: 0; }
+
+/* ---------- Telefona skats ---------- */
+html { -webkit-text-size-adjust: 100%; }
+body { overflow-wrap: anywhere; }             /* gari e-pasti nelauž izkārtojumu */
+button { min-height: 44px; }                  /* viegli piespiežams ar pirkstu */
+input, textarea, button { font-size: 16px; }  /* iOS nepietuvina lapu, kad raksta */
+.cancel-details summary { padding: 0.5rem 0; }
+
+@media (max-width: 480px) {
+  header { padding: 0.75rem; }
+  header h1 { font-size: 1.4rem; margin: 0; }
+  main { padding: 0 0.75rem; margin: 0.75rem auto; }
+  .event { padding: 0.9rem; }
+  .event h2 { font-size: 1.25rem; }
+  .actions button { flex: 1 1 100%; }
+  .participant { flex-direction: column; align-items: stretch; }
+  .participant .cancel-btn { width: 100%; }
+  .registered .cancel-btn, .registered .continue-btn { flex: 1 1 100%; }
+}

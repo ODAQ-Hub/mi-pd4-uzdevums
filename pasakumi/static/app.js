@@ -61,7 +61,9 @@ function renderEvent(e) {
           <input type="text" name="name" placeholder="Vārds" maxlength="100" required>
           <input type="email" name="email" placeholder="E-pasts" maxlength="150" required>
           <button type="submit">Pieteikties</button>
-        </form>`;
+        </form>
+        <p class="privacy-note">Piesakoties, tu piekrīti, ka tavs vārds un e-pasts tiek izmantoti pasākuma organizēšanai.
+          <a href="/privatums">Privātuma informācija</a></p>`;
     }
     // Iespēja atcelt pieteikumu, ja pieteicies citā ierīcē/pārlūkā
     actionHtml += `
@@ -127,7 +129,7 @@ async function register(form) {
     notice = { eventId, text: result.data.message, ok: true };
   } else {
     // Ja serveris saka, ka šis e-pasts jau ir pieteicies, atceramies to arī šeit
-    if (result.status === 409 && result.data.error.includes("jau ir pieteicies")) {
+    if (result.status === 409 && (result.data.error || "").includes("jau ir pieteicies")) {
       saveEmail(eventId, email);
     }
     notice = { eventId, text: result.data.error, ok: false };
