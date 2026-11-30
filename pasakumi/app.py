@@ -1,8 +1,21 @@
+import os
+import hmac
+import time
 import sqlite3
-from flask import Flask, jsonify, g, request
+from datetime import datetime
+from functools import wraps
+from flask import Flask, jsonify, g, request, session
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 DATABASE = "pasakumi.db"
+
+# Administratora parole. NOMAINI uz savu paroli, pirms rādi lietotni citiem!
+ADMIN_PASSWORD = "321eloraP"
+
+# Slepenā atslēga, ar kuru Flask paraksta "sesijas" sīkdatni (atceras, ka esi ielogojies).
+# Katrā servera palaišanā tā ir jauna, tāpēc pēc pārstartēšanas jāielogojas no jauna.
+app.secret_key = os.urandom(24)
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 
 # ---------- Datubāze ----------
@@ -11,6 +24,7 @@ def get_db():
     if "db" not in g:
         g.db = sqlite3.connect(DATABASE)
         g.db.row_factory = sqlite3.Row  # rindas var lasīt pēc kolonnas nosaukuma
+        g.db.execute("PRAGMA foreign_keys = ON")  # lai dzēšot pasākumu, dzēstos arī tā pieteikumi
     return g.db
 
 
@@ -145,6 +159,128 @@ def cancel(event_id):
         return jsonify(error="Pieteikums ar šo e-pastu netika atrasts."), 404
 
     return jsonify(message="Tavs pieteikums ir atcelts."), 200
+
+
+# ---------- Administratora daļa ----------
+def admin_required(view):
+    """Aizsargā maršrutu: ļauj tikai ielogotam administratoram."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if not session.get("admin"):
+            return jsonify(error="Nepieciešama administratora pieslēgšanās."), 401
+        return view(*args, **kwargs)
+    return wrapper
+
+
+def validate_event(data):
+    """Pārbauda pasākuma datus. Atgriež (tīri_dati, kļūdas_ziņa)."""
+    title = str(data.get("title", "")).strip()
+    description = str(data.get("description", "")).strip()
+    location = str(data.get("location", "")).strip()
+    raw_date = str(data.get("event_date", "")).strip().replace("T", " ")
+
+    if not title or len(title) > 150:
+        return None, "Nosaukums ir obligāts (līdz 150 rakstzīmēm)."
+    if not description or len(description) > 2000:
+        return None, "Apraksts ir obligāts (līdz 2000 rakstzīmēm)."
+    if not location or len(location) > 150:
+        return None, "Vieta ir obligāta (līdz 150 rakstzīmēm)."
+    try:
+        datetime.strptime(raw_date, "%Y-%m-%d %H:%M")
+    except ValueError:
+        return None, "Lūdzu, norādi derīgu datumu un laiku."
+    try:
+        capacity = int(data.get("capacity"))
+    except (TypeError, ValueError):
+        return None, "Vietu skaitam jābūt veselam skaitlim."
+    if capacity < 1 or capacity > 10000:
+        return None, "Vietu skaitam jābūt no 1 līdz 10000."
+
+    return {"title": title, "description": description, "location": location,
+            "event_date": raw_date, "capacity": capacity}, None
+
+
+@app.route("/api/admin/login", methods=["POST"])
+def admin_login():
+    data = request.get_json(silent=True) or {}
+    password = str(data.get("password", ""))
+    # compare_digest salīdzina drošā veidā (bez laika noplūdes)
+    if hmac.compare_digest(password.encode(), ADMIN_PASSWORD.encode()):
+        session["admin"] = True
+        return jsonify(message="Pieslēgšanās sekmīga.")
+    time.sleep(0.5)  # nedaudz palēnina paroles minēšanu
+    return jsonify(error="Nepareiza parole."), 401
+
+
+@app.route("/api/admin/logout", methods=["POST"])
+def admin_logout():
+    session.pop("admin", None)
+    return jsonify(message="Tu esi izgājis.")
+
+
+@app.route("/api/admin/status")
+def admin_status():
+    return jsonify(logged_in=bool(session.get("admin")))
+
+
+@app.route("/api/admin/events", methods=["POST"])
+@admin_required
+def admin_create_event():
+    event, error = validate_event(request.get_json(silent=True) or {})
+    if error:
+        return jsonify(error=error), 400
+    db = get_db()
+    cursor = db.execute(
+        "INSERT INTO events (title, description, location, event_date, capacity) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (event["title"], event["description"], event["location"],
+         event["event_date"], event["capacity"]),
+    )
+    db.commit()
+    return jsonify(message="Pasākums izveidots.", id=cursor.lastrowid), 201
+
+
+@app.route("/api/admin/events/<int:event_id>", methods=["PUT"])
+@admin_required
+def admin_update_event(event_id):
+    event, error = validate_event(request.get_json(silent=True) or {})
+    if error:
+        return jsonify(error=error), 400
+    db = get_db()
+    if db.execute("SELECT 1 FROM events WHERE id = ?", (event_id,)).fetchone() is None:
+        return jsonify(error="Pasākums netika atrasts."), 404
+
+    taken = db.execute(
+        "SELECT COUNT(*) FROM registrations WHERE event_id = ?", (event_id,)
+    ).fetchone()[0]
+    if event["capacity"] < taken:
+        return jsonify(error=f"Vietu skaits nevar būt mazāks par jau pieteikušos skaitu ({taken})."), 400
+
+    db.execute(
+        "UPDATE events SET title = ?, description = ?, location = ?, "
+        "event_date = ?, capacity = ? WHERE id = ?",
+        (event["title"], event["description"], event["location"],
+         event["event_date"], event["capacity"], event_id),
+    )
+    db.commit()
+    return jsonify(message="Pasākums saglabāts.")
+
+
+@app.route("/api/admin/events/<int:event_id>", methods=["DELETE"])
+@admin_required
+def admin_delete_event(event_id):
+    db = get_db()
+    db.execute("DELETE FROM registrations WHERE event_id = ?", (event_id,))
+    cursor = db.execute("DELETE FROM events WHERE id = ?", (event_id,))
+    db.commit()
+    if cursor.rowcount == 0:
+        return jsonify(error="Pasākums netika atrasts."), 404
+    return jsonify(message="Pasākums izdzēsts.")
+
+
+@app.route("/admin")
+def admin_page():
+    return app.send_static_file("admin.html")
 
 
 @app.route("/")

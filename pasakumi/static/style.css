@@ -87,3 +87,27 @@ main { max-width: 700px; margin: 1rem auto; padding: 0 1rem; }
   font-size: 1rem;
   cursor: pointer;
 }
+
+/* Administratora lapa */
+[hidden] { display: none !important; }
+footer { text-align: center; padding: 1.5rem 1rem; font-size: 0.85rem; }
+footer a, main > p > a { color: #2d4a7a; }
+.admin-form { display: flex; flex-direction: column; gap: 0.75rem; }
+.admin-form label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; font-size: 0.9rem; }
+.admin-form input, .admin-form textarea {
+  padding: 0.6rem;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  font-size: 1rem;
+  font-family: inherit;
+  font-weight: normal;
+}
+.primary-btn, .secondary-btn {
+  padding: 0.6rem 1.2rem;
+  border-radius: 6px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.primary-btn { border: 0; background: #2d4a7a; color: #fff; }
+.secondary-btn { border: 1px solid #2d4a7a; background: #fff; color: #2d4a7a; }
+.event h3 { margin: 0 0 0.5rem; }

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administrators</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header><h1>Administrators</h1></header>
+  <main>
+    <p><a href="/">← Atpakaļ uz pasākumiem</a></p>
+
+    <!-- Pieslēgšanās -->
+    <section id="login-section" hidden>
+      <article class="event">
+        <h2>Pieslēgšanās</h2>
+        <form id="login-form" class="admin-form">
+          <input type="password" id="password" placeholder="Parole" required>
+          <button type="submit" class="primary-btn">Ielogoties</button>
+        </form>
+        <p id="login-msg" class="notice error" hidden></p>
+      </article>
+    </section>
+
+    <!-- Administratora panelis -->
+    <section id="panel" hidden>
+      <p><button type="button" id="logout-btn" class="secondary-btn">Iziet</button></p>
+
+      <article class="event">
+        <h2 id="form-title">Jauns pasākums</h2>
+        <form id="event-form" class="admin-form">
+          <label>Nosaukums <input type="text" id="f-title" maxlength="150" required></label>
+          <label>Apraksts <textarea id="f-description" rows="3" maxlength="2000" required></textarea></label>
+          <label>Vieta <input type="text" id="f-location" maxlength="150" required></label>
+          <label>Datums un laiks <input type="datetime-local" id="f-date" required></label>
+          <label>Vietu skaits <input type="number" id="f-capacity" min="1" max="10000" required></label>
+          <div class="actions">
+            <button type="submit" class="primary-btn">Saglabāt</button>
+            <button type="button" id="cancel-edit-btn" class="secondary-btn" hidden>Atcelt labošanu</button>
+          </div>
+        </form>
+        <p id="form-msg" class="notice" hidden></p>
+      </article>
+
+      <h2>Visi pasākumi</h2>
+      <div id="admin-events">Ielādē...</div>
+    </section>
+  </main>
+  <script src="admin.js"></script>
+</body>
+</html>
